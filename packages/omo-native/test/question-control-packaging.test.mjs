@@ -6,23 +6,24 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { ensureEnginePrepared, ENGINE_PREPARED_STAMP, prepareInstalledEngine } from "../bin/lib/engine-prepare.js"
 import { planQuestionControl, questionControlBundleTargets, questionControlTargets, upstreamQuestionControlSource } from "../bin/lib/question-control.js"
-import { engineEntry, writeQuestionFixture } from "./question-control.fixture.mjs"
+import { writeQuestionFixture } from "./question-control.fixture.mjs"
 
 const roots = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
 const patchScript = fileURLToPath(new URL("../bin/senpi-patch.mjs", import.meta.url))
-const rpc = "dist/modes/rpc/rpc-mode.js"
 const ua = "node_modules/@earendil-works/pi-ai/dist/api/anthropic-messages.js"
-const generated = ["dist/core/extensions/builtin/ask-user/question-control.js", "dist/core/extensions/builtin/ask-user/question-control.d.ts"]
-const observed = [...questionControlTargets, ...questionControlBundleTargets, ...generated, rpc, ua, "dist/bundle/ua-fixture.js", ENGINE_PREPARED_STAMP]
+const css = "node_modules/css-tree/lib/data-patch.js"
+const observed = [...questionControlTargets, ua, css, "dist/bundle/ua-fixture.js", ENGINE_PREPARED_STAMP]
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "omo-question-package-"))
   roots.push(root)
-  writeQuestionFixture(root, { bundled: true })
+  writeQuestionFixture(root)
   for (const [relative, source] of [
-    [rpc, readFileSync(new URL("./modes/rpc/rpc-mode.js", engineEntry), "utf8")],
     [ua, 'const claudeCodeVersion = "2.1.251";\n'],
     ["dist/bundle/ua-fixture.js", 'const claudeCodeVersion = "2.1.251";\n'],
+    ["node_modules/css-tree/package.json", '{"name":"css-tree","version":"3.2.1","type":"module"}'],
+    ["node_modules/css-tree/data/patch.json", '{"properties":{"color":{"syntax":"<color>"}}}'],
+    [css, "import { createRequire } from 'module';\nconst require = createRequire(import.meta.url);\nconst patch = require('../data/patch.json');\nexport default patch;\n"],
   ]) {
     const path = join(root, relative)
     mkdirSync(dirname(path), { recursive: true })
@@ -42,7 +43,7 @@ describe("shared question preparation", () => {
     expect(result.status).toBe(0)
     expect(planQuestionControl(root).every(({ source, prepared }) => source === prepared)).toBe(true)
     expect(readFileSync(join(root, ua), "utf8")).toBe(originalUa)
-    expect(readFileSync(join(root, rpc), "utf8")).toContain("invalid_stream_event")
+    expect(readFileSync(join(root, css), "utf8")).not.toContain("createRequire")
     const first = snapshot(root)
     expect(patch(root).status).toBe(0)
     expect(snapshot(root)).toEqual(first)
@@ -55,23 +56,23 @@ describe("shared question preparation", () => {
     ensureEnginePrepared({ senpiRoot: root, omoVersion: "5.1.43", reinstallCommand: "reinstall", report: (line) => reports.push(line) })
     expect(reports).toEqual([])
     expect(planQuestionControl(root).every(({ source, prepared }) => source === prepared)).toBe(true)
-    writeFileSync(join(root, generated[0]), "export {}\n")
+    const target = join(root, questionControlBundleTargets[0])
+    writeFileSync(target, "export {}\n")
     ensureEnginePrepared({ senpiRoot: root, omoVersion: "5.1.43", reinstallCommand: "reinstall", report: (line) => reports.push(line) })
     expect(reports[0]).toContain("question_control_incompatible")
-    expect(readFileSync(join(root, generated[0]), "utf8")).toBe("export {}\n")
+    expect(readFileSync(target, "utf8")).toBe("export {}\n")
   })
 
   for (const [defect, target] of [
-    ...["missing target", "renamed binding", "partial preparation", "malformed prepared module"].map((defect) => [defect, questionControlTargets[0]]),
-    ...questionControlBundleTargets.flatMap((target) => ["missing bundle owner", "renamed bundled binding", "partial bundled preparation"].map((defect) => [defect, target])),
+    ...["missing declaration", "renamed declaration", "partial preparation"].map((defect) => [defect, questionControlTargets[0]]),
+    ...questionControlBundleTargets.flatMap((target) => ["missing bundle owner", "renamed bundled binding", "partial bundled preparation", "malformed prepared bundle"].map((defect) => [defect, target])),
   ]) {
     test(`postinstall rejects ${defect} (${target}) before writing any engine file`, () => {
       const root = fixture()
-      if (defect === "missing target") rmSync(join(root, questionControlTargets[0]))
-      if (defect === "missing bundle owner") rmSync(join(root, target))
-      if (defect === "renamed binding") {
-        const path = join(root, questionControlTargets[0])
-        writeFileSync(path, readFileSync(path, "utf8").replace("const accept =", "const renamedAccept ="))
+      if (defect === "missing declaration" || defect === "missing bundle owner") rmSync(join(root, target))
+      if (defect === "renamed declaration") {
+        const path = join(root, target)
+        writeFileSync(path, readFileSync(path, "utf8").replace("completion: Promise", "renamedCompletion: Promise"))
       }
       if (defect === "renamed bundled binding") {
         const path = join(root, target)
@@ -86,9 +87,10 @@ describe("shared question preparation", () => {
         const path = join(root, target)
         writeFileSync(path, upstreamQuestionControlSource(target, readFileSync(path, "utf8")))
       }
-      if (defect === "malformed prepared module") {
+      if (defect === "malformed prepared bundle") {
         prepareInstalledEngine(root)
-        writeFileSync(join(root, generated[0]), "export {}\n")
+        const path = join(root, target)
+        writeFileSync(path, readFileSync(path, "utf8").replace("get questions(){", "get renamedQuestions(){"))
       }
       const before = snapshot(root)
       const result = patch(root)
@@ -112,18 +114,24 @@ describe("shared question preparation", () => {
     await expect(build({}, {})).rejects.toThrow("question_control_incompatible")
   })
 
-  test("the generated module and registry are statically bundled and work without source files", async () => {
+  test("the real prelinked facade and registry compile together and work without source files", () => {
     const root = fixture()
     prepareInstalledEngine(root)
+    const owner = readFileSync(join(root, questionControlBundleTargets[0]), "utf8")
+    const start = owner.indexOf("var sessions=new Map,outcomes=new Map;function queueQuestionOutcome(")
+    const end = owner.indexOf("import{", start)
+    expect(start).toBeGreaterThan(0)
+    expect(end).toBeGreaterThan(start)
     const entry = join(root, "probe.js")
+    writeFileSync(join(root, "dist", "question-graph.js"), `${owner.slice(start, end)}
+export { createOmoQuestionControl, registerPendingQuestion };`)
     writeFileSync(entry, `
-import { createQuestionControl } from "./dist/core/extensions/builtin/ask-user/question-control.js";
-import { registerPendingQuestion } from "./dist/core/extensions/builtin/ask-user/registry.js";
+import { createOmoQuestionControl, registerPendingQuestion } from "./dist/question-graph.js";
 const request = { requestId: "bundled", questions: [], waitForAnswer: false, timeoutMs: 123 };
 let accepted = 0;
 let remove;
 remove = registerPendingQuestion("scope", { request, pending: { deadlineAtMs: 123 }, respond() { accepted++; remove(); return true; } });
-const control = createQuestionControl(() => "scope");
+const control = createOmoQuestionControl(() => "scope");
 if (control.getPending().length !== 1 || !control.respond({ requestId: "bundled", answers: {}, comment: "yes" }).success
   || control.getPending().length !== 0 || accepted !== 1) throw new Error("broken compiled question graph");
 console.log("question-graph-ok");

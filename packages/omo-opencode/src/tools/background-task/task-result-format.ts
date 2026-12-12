@@ -140,6 +140,10 @@ To retrieve the complete output, re-call this tool with:
 
   const textContent = extractedContent.filter((text) => text.length > 0).join("\n\n")
   const duration = formatDuration(task.startedAt ?? new Date(), task.completedAt)
+  const body =
+    textContent ||
+    `Empty result: the task's new messages contain no text output. Treat this run as failed, not as a success.
+Use session_read(session_id="${task.sessionId}") to see what the model did before retrying.`
 
   return formatted(`Task Result
 
@@ -150,7 +154,7 @@ Session ID: ${task.sessionId}
 
 ---
 
-${textContent || "(No text output)"}`)
+${body}`)
 }
 
 export async function formatTaskResult(task: BackgroundTask, client: BackgroundOutputClient): Promise<string> {

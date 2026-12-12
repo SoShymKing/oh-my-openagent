@@ -3,8 +3,8 @@ import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { planQuestionControl, prepareQuestionControl, questionControlTargets } from "../bin/lib/question-control.js"
-import { engineEntry, extensionBase, writeQuestionFixture } from "./question-control.fixture.mjs"
+import { planQuestionControl, prepareQuestionControl, questionControlBundleTargets, questionControlTargets } from "../bin/lib/question-control.js"
+import { stageQuestionRuntime, writeQuestionFixture } from "./question-control.fixture.mjs"
 
 const roots = []
 const sessions = []
@@ -12,7 +12,7 @@ afterEach(() => {
   for (const { registry, id } of sessions.splice(0)) for (const entry of registry.getPendingQuestions(id)) entry.cancel()
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
-const ask = "dist/core/extensions/builtin/ask-user/"
+const [terminal] = questionControlBundleTargets
 const answer = { answers: { first: { selected: ["One"] } } }
 const request = (waitForAnswer = true, requestId = "question-1") => ({
   requestId, waitForAnswer, timeoutMs: 60_000,
@@ -30,20 +30,13 @@ function fixture(prepared = true) {
   return root
 }
 
-async function runtime(root = fixture()) {
-  const registry = await import(pathToFileURL(join(root, ask, "registry.js")).href)
-  const control = await import(pathToFileURL(join(root, ask, "question-control.js")).href)
-  // Execute the complete actual builtin; only redirect its imports to the installed dependency
-  // graph. The shared registry stays in this fixture, so tool and facade cannot pass independently.
-  const toolPath = join(root, ask, "tool.js")
-  const source = readFileSync(toolPath, "utf8").replace(/from "([^"]+)"/g, (all, specifier) => specifier === "./registry.js"
-    ? all : `from "${new URL(specifier, new URL("builtin/ask-user/tool.js", extensionBase)).href}"`)
-  writeFileSync(toolPath, source)
-  const builtin = await import(pathToFileURL(toolPath).href)
-  const { freshEscapeResidueRetry } = await import(new URL("builtin/ask-user/escape-residue.js", extensionBase).href)
-  const runnerSource = readFileSync(join(root, "dist/core/extensions/runner.js"), "utf8")
-  const method = runnerSource.slice(runnerSource.indexOf("    createContext("), runnerSource.indexOf("    /**\n     * Create the context for executing"))
-  const createContext = new Function("createQuestionControl", `return ({${method}}).createContext`)(control.createQuestionControl)
+async function runtime(root = fixture(false)) {
+  const graph = await import(pathToFileURL(stageQuestionRuntime(root, terminal)).href)
+  const registry = {
+    getPendingQuestions: graph.questionTestPending,
+    deliverQueuedQuestionOutcomes: graph.questionTestDeliver,
+  }
+  const builtin = { startQuestion: graph.questionTestStart, createAskUserTool: graph.questionTestTool }
   function owner(id = "session-a") {
     const events = []
     const entries = []
@@ -69,7 +62,7 @@ async function runtime(root = fixture()) {
       mode: "rpc", hasUI: () => true, isIdleFn: () => true,
       getAskUserSettingsFn: () => ({ enabled: true, timeoutMinutes: 30 }),
     }
-    const ctx = createContext.call(runner)
+    const ctx = graph.questionTestContext.call(runner)
     const pi = {
       events: { emit(name, event) {
         events.push({ name, event })
@@ -81,7 +74,7 @@ async function runtime(root = fixture()) {
       getActiveTools: () => [],
       setActiveTools() {},
     }
-    const state = { timedOut: false, unavailable: false, escapeResidue: freshEscapeResidueRetry() }
+    const state = { timedOut: false, unavailable: false, escapeResidue: graph.questionTestEscapeResidue() }
     sessions.push({ registry, id })
     return {
       ctx, pi, runner, state, events, entries, messages, notices, ui,
@@ -90,18 +83,16 @@ async function runtime(root = fixture()) {
       closed() { return events.filter(({ name }) => name === "ask-user:closed") },
     }
   }
-  return { owner, registry, builtin, createContext }
+  return { owner, registry, builtin }
 }
 
 describe("session question control on actual pinned builtin code", () => {
   test("unprepared runner has no facade, while prepared runner has guarded access", async () => {
     const root = fixture(false)
-    const source = readFileSync(join(root, "dist/core/extensions/runner.js"), "utf8")
-    const method = source.slice(source.indexOf("    createContext("), source.indexOf("    /**\n     * Create the context for executing"))
-    const unprepared = new Function(`return ({${method}}).createContext`)().call({ sessionManager: { getSessionId: () => "unprepared" } })
+    const graph = await import(pathToFileURL(stageQuestionRuntime(root, terminal, false)).href)
+    const unprepared = graph.questionTestContext.call({ sessionManager: { getSessionId: () => "unprepared" } })
     expect(unprepared.questions).toBeUndefined()
-    prepareQuestionControl(root)
-    const { owner } = await runtime(root)
+    const { owner } = await runtime()
     const a = owner()
     const captured = a.ctx.questions
     a.runner.stale = true
@@ -309,7 +300,7 @@ describe("question preparation compatibility", () => {
     expect(planQuestionControl(root).every(({ source, prepared }) => source === prepared)).toBe(true)
   })
 
-  test("second preparation is byte-identical including public declarations and generated module", () => {
+  test("second preparation is byte-identical including public declarations and both bundle owners", () => {
     const root = fixture()
     const first = planQuestionControl(root)
     prepareQuestionControl(root)
@@ -330,16 +321,17 @@ describe("question preparation compatibility", () => {
     }
   }
 
-  test("missing, partial, and corrupt generated bindings fail closed", () => {
+  test("missing, partial, and corrupt owner bindings fail closed", () => {
     const root = fixture(false)
     const prepared = planQuestionControl(root)
     writeFileSync(prepared[0].path, prepared[0].prepared)
     expect(() => prepareQuestionControl(root)).toThrow("partial_preparation")
     writeFileSync(prepared[0].path, prepared[0].source)
     prepareQuestionControl(root)
-    writeFileSync(join(root, ask, "question-control.js"), "export {}\n")
-    expect(() => prepareQuestionControl(root)).toThrow("question_control_incompatible: generated")
-    rmSync(join(root, "dist/core/extensions/runner.js"))
+    const target = join(root, terminal)
+    writeFileSync(target, readFileSync(target, "utf8").replace("get questions(){", "get renamedQuestions(){"))
+    expect(() => prepareQuestionControl(root)).toThrow("question_control_incompatible: binding")
+    rmSync(target)
     expect(() => prepareQuestionControl(root)).toThrow("question_control_incompatible: target_missing")
   })
 })

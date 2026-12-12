@@ -1,19 +1,19 @@
 /// <reference types="bun-types" />
 
 // omo-senpi on the hand side of a split session (brain/hand plan row O14). The host's own extension loader
-// (senpi `loadExtensionFromFactory`) loads the same extension once per side: a fused session names no side,
-// the hand's generation names `side: "hand"` and drops every handler declared `runs: "brain"`. These cases run
-// omo's real composition through that real loader, so the side filter under test is the host's, not a fake.
+// (senpi `loadExtensionFromFactory`) loads the same extension once per generation and names its placement: a
+// `"hand"` generation drops every handler declared `runs: "brain"`, while `"fused"` and `"hosted-hand"` register
+// them all. These cases run omo's real composition through that real loader, so the placement filter under test is
+// the host's, not a fake.
 
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import * as childProcess from "node:child_process"
-import { dirname, join } from "node:path"
-import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { composeOmoSenpiExtension } from "./compose"
 import extension, { omoSenpiComponents } from "./index"
 import type { OmoSenpiComponent } from "./types"
 
+type ExtensionPlacement = "fused" | "hand" | "hosted-hand"
 type ExtensionSide = "brain" | "hand"
 
 interface LoadedExtension {
@@ -31,18 +31,18 @@ interface SenpiLoader {
     eventBus: unknown,
     runtime: unknown,
     extensionPath: string,
-    session: { sessionKind: "interactive"; sessionContext: Record<string, string>; side?: ExtensionSide },
+    session: { sessionKind: "interactive"; sessionContext: Record<string, string>; placement: ExtensionPlacement },
   ): Promise<LoadedExtension>
   createExtensionRuntime(): unknown
 }
 
-const senpiDistDir = dirname(fileURLToPath(import.meta.resolve("@code-yeongyu/senpi")))
-const loader = (await import(pathToFileURL(join(senpiDistDir, "core", "extensions", "loader.js")).href)) as SenpiLoader
-const eventBus = (await import(pathToFileURL(join(senpiDistDir, "core", "event-bus.js")).href)) as {
-  createEventBus(): unknown
-}
+const loader = {
+  ...(await import("@code-yeongyu/senpi/extension-host")),
+  ...(await import("@code-yeongyu/senpi")),
+} as unknown as SenpiLoader
+const eventBus = (await import("@code-yeongyu/senpi")) as unknown as { createEventBus(): unknown }
 
-function loadFor(factory: (pi: unknown) => Promise<void>, side: ExtensionSide | undefined): Promise<LoadedExtension> {
+function loadFor(factory: (pi: unknown) => Promise<void>, placement: ExtensionPlacement): Promise<LoadedExtension> {
   return loader.loadExtensionFromFactory(
     factory,
     process.cwd(),
@@ -52,7 +52,7 @@ function loadFor(factory: (pi: unknown) => Promise<void>, side: ExtensionSide | 
     {
       sessionKind: "interactive",
       sessionContext: {},
-      ...(side === undefined ? {} : { side }),
+      placement,
     },
   )
 }
@@ -84,7 +84,7 @@ function catalog(loaded: LoadedExtension): {
 describe("omo-senpi composition on the hand side of a split session", () => {
   it("#given the real extension #when the host loads it for the hand #then it registers the same tools, schemas, commands and flags as a fused session", async () => {
     // when
-    const fused = await loadFor(extension, undefined)
+    const fused = await loadFor(extension, "fused")
     const hand = await loadFor(handExtension, "hand")
 
     // then
@@ -105,7 +105,7 @@ describe("omo-senpi composition on the hand side of a split session", () => {
 
   it("#given composition with deferred startup work #when the host loads it fused #then first-paint edges target the brain and the general input observer stays untagged", async () => {
     // when
-    const fused = await loadFor(composeOmoSenpiExtension([deferringComponent]), undefined)
+    const fused = await loadFor(composeOmoSenpiExtension([deferringComponent]), "fused")
 
     // then
     const inputSides = (fused.handlers.get("input") ?? []).map((handler) => fused.handlerSides?.get(handler))
@@ -135,16 +135,16 @@ describe("omo-senpi composition on the hand side of a split session", () => {
     expect(ran).toBe(1)
   })
 
-  it("#given composition with deferred startup work #when the host loads it for the brain #then the first-paint edges stay on the loop side", async () => {
+  it("#given composition with deferred startup work #when the host loads it as a hosted hand #then the first-paint edges stay registered there", async () => {
     // when
-    const brain = await loadFor(composeOmoSenpiExtension([deferringComponent]), "brain")
+    const hostedHand = await loadFor(composeOmoSenpiExtension([deferringComponent]), "hosted-hand")
 
     // then
-    const inputSides = (brain.handlers.get("input") ?? []).map((handler) => brain.handlerSides?.get(handler))
+    const inputSides = (hostedHand.handlers.get("input") ?? []).map((handler) => hostedHand.handlerSides?.get(handler))
     expect(inputSides.filter((side) => side !== undefined)).toEqual(["brain"])
     expect(inputSides.filter((side) => side === undefined)).toEqual([undefined])
     expect(
-      (brain.handlers.get("before_agent_start") ?? []).map((handler) => brain.handlerSides?.get(handler)),
+      (hostedHand.handlers.get("before_agent_start") ?? []).map((handler) => hostedHand.handlerSides?.get(handler)),
     ).toEqual(["brain"])
   })
 })

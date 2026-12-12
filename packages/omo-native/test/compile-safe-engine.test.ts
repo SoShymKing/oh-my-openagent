@@ -148,10 +148,6 @@ describe("compile-safe engine preparation", () => {
       test("#then the script prepares css-tree", () => {
         const root = createEngine()
         writeQuestionFixture(root)
-        write(
-          join(root, "dist", "modes", "rpc", "rpc-mode.js"),
-          readFileSync(new URL("./modes/rpc/rpc-mode.js", import.meta.resolve("@code-yeongyu/senpi")), "utf8"),
-        )
         const result = spawnSync("node", [PATCH_SCRIPT], {
           encoding: "utf8",
           env: { ...process.env, OMO_SENPI_PATCH_ROOT: root },

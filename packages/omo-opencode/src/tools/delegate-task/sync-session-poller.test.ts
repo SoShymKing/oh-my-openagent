@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 declare const require: (name: string) => any
 import { __setTimingConfig, __resetTimingConfig } from "./timing"
+import { createVirtualClock } from "../../../../../test-support/virtual-clock"
 
 function createMockCtx(aborted = false) {
   const controller = new AbortController()
@@ -58,6 +59,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -147,6 +149,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_null",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -197,6 +200,7 @@ describe("pollSyncSession", () => {
         {
           sessionID: "ses_busy_error",
           agentToUse: "test-agent",
+          ...createVirtualClock(),
           toastManager: null,
           taskId: undefined,
         },
@@ -241,6 +245,7 @@ describe("pollSyncSession", () => {
         {
           sessionID: "ses_test",
           agentToUse: "test-agent",
+          ...createVirtualClock(),
           toastManager: null,
           taskId: undefined,
           anchorMessageCount: 2,
@@ -275,6 +280,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -326,6 +332,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -378,6 +385,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -430,6 +438,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -483,6 +492,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -535,6 +545,7 @@ describe("pollSyncSession", () => {
         {
           sessionID: "ses_abort_complete",
           agentToUse: "test-agent",
+          ...createVirtualClock(),
           toastManager: { removeTask: () => {} },
           taskId: "task_123",
           anchorMessageCount: 1,
@@ -565,6 +576,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(true), mockClient, {
         sessionID: "ses_abort",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: { removeTask: () => {} },
         taskId: "task_123",
       })
@@ -596,6 +608,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(true), mockClient, {
         sessionID: "ses_abort_retry",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: { removeTask: () => {} },
         taskId: "task_123",
       })
@@ -639,6 +652,7 @@ describe("pollSyncSession", () => {
         {
           sessionID: "ses_timeout",
           agentToUse: "test-agent",
+          ...createVirtualClock(),
           toastManager: null,
           taskId: undefined,
         },
@@ -693,6 +707,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_busy",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
       })
@@ -908,6 +923,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
         childWakeGraceMs: 10_000,
@@ -946,6 +962,7 @@ describe("pollSyncSession", () => {
       const result = await pollSyncSession(createMockCtx(), mockClient, {
         sessionID: "ses_test",
         agentToUse: "test-agent",
+        ...createVirtualClock(),
         toastManager: null,
         taskId: undefined,
         childWakeGraceMs: 1,
@@ -977,6 +994,7 @@ describe("pollSyncSession", () => {
         {
           sessionID: "ses_test",
           agentToUse: "test-agent",
+          ...createVirtualClock(),
           toastManager: null,
           taskId: undefined,
           hasActiveChildBackgroundTasks: () => true,

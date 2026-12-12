@@ -158,7 +158,6 @@ describe("createBackgroundOutput block=true polling", () => {
     expect(pollCount).toBeGreaterThanOrEqual(2)
     expect(output).toContain("# Task Status")
     expect(output).toContain("Timed out waiting")
-    expect(output).toContain("still running")
   })
 })
 

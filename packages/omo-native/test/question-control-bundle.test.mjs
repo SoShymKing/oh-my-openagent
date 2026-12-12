@@ -2,14 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { prepareQuestionControl, questionControlBundleTargets } from "../bin/lib/question-control.js"
-import { extensionBase, writeQuestionFixture } from "./question-control.fixture.mjs"
+import { stageQuestionRuntime, writeQuestionFixture } from "./question-control.fixture.mjs"
 
-const { createPendingQuestion } = await import(new URL("builtin/ask-user/pending.js", extensionBase).href)
-const { formatUserMessage, showsPartialAnswers } = await import(new URL("builtin/ask-user/format.js", extensionBase).href)
-const { releaseQuestionInput } = await import(new URL("../question-input.js", extensionBase).href)
-const { WAKE_SOURCE_STATE_EVENT } = await import(new URL("builtin/monitor-state-event.js", extensionBase).href)
-const notify = await import(new URL("builtin/ask-user/notify.js", extensionBase).href)
 const roots = []
 const pending = []
 afterEach(() => {
@@ -19,27 +15,17 @@ afterEach(() => {
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "omo-question-bundle-"))
   roots.push(root)
-  writeQuestionFixture(root, { bundled: true })
+  writeQuestionFixture(root)
   return root
 }
-function runtime(root, target) {
-  prepareQuestionControl(root)
-  const source = readFileSync(join(root, target), "utf8")
-  const worker = target.endsWith("/session-worker.js")
-  const registry = worker
-    ? `var __getOwnPropNames=Object.getOwnPropertyNames;${source.slice(source.indexOf("var __esm="), source.indexOf("var __commonJS="))}
-      ${source.slice(source.indexOf("function queueQuestionOutcome("), source.indexOf("function emitAskUserClosed("))}init_registry4();`
-    : source.slice(source.indexOf("var sessions=new Map,outcomes2=new Map;"), source.indexOf("function copyAnswers("))
-  const tool = source.slice(source.indexOf("function deliverAnswer("), source.indexOf("function createAskUserTool("))
-  const runnerStart = source.indexOf("createContext(exclude")
-  const runner = source.slice(runnerStart, source.indexOf("createToolContext(", runnerStart))
-  // These are the actual prelinked owner functions, not separately implemented stand-ins.
-  return new Function("createPendingQuestion", "formatUserMessage", "showsPartialAnswers", "releaseQuestionInput", "WAKE_SOURCE_STATE_EVENT", "notify", `
-    const { ASK_USER_ASKED_EVENT, ASK_USER_QUESTION_ENTRY, ASK_USER_SETTLEMENT_ENTRY, emitAskUserClosed, emitAskUserNotification } = notify;
-    ${registry}${tool}
-    return { startQuestion, getPendingQuestions, deliverQueuedQuestionOutcomes,
-      createContext: ({${runner}}).createContext };
-  `)(createPendingQuestion, formatUserMessage, showsPartialAnswers, releaseQuestionInput, WAKE_SOURCE_STATE_EVENT, notify)
+async function runtime(root, target) {
+  const graph = await import(pathToFileURL(stageQuestionRuntime(root, target)).href)
+  return {
+    questionTestContext: graph.questionTestContext,
+    startQuestion: graph.questionTestStart,
+    getPendingQuestions: graph.questionTestPending,
+    deliverQueuedQuestionOutcomes: graph.questionTestDeliver,
+  }
 }
 function owner(runtime, sessionId) {
   const events = []
@@ -58,7 +44,7 @@ function owner(runtime, sessionId) {
       return result.promise
     } },
   }
-  const ctx = runtime.createContext.call(runner)
+  const ctx = runtime.questionTestContext.call(runner)
   const pi = { appendEntry() {}, sendUserMessage: (...args) => messages.push(args), events: { emit(name, value) {
     events.push({ name, value })
     if (name === "ask-user:asked") onAsked?.()
@@ -76,7 +62,7 @@ const answer = { requestId: "question", answers: { q: { selected: ["A"] } } }
 for (const target of questionControlBundleTargets) describe(target, () => {
 for (const wait of [true, false]) {
   test(`prelinked waitForAnswer=${wait} shares registry, guarded facade, UI completion and exactly-once delivery`, async () => {
-    const r = runtime(fixture(), target)
+    const r = await runtime(fixture(), target)
     const a = owner(r, "a")
     const b = owner(r, "b")
     const completion = r.startQuestion(a.pi, a.ctx, request(wait), undefined, {}, "codex")
@@ -99,7 +85,7 @@ for (const wait of [true, false]) {
   })
 
   test(`prelinked arrival observer can settle waitForAnswer=${wait} before UI attachment`, async () => {
-    const r = runtime(fixture(), target)
+    const r = await runtime(fixture(), target)
     const a = owner(r, "a")
     a.onAsked(() => expect(a.ctx.questions.respond(answer).success).toBe(true))
     expect((await r.startQuestion(a.pi, a.ctx, request(wait), undefined, {}, "codex")).status).toBe("answered")
@@ -109,7 +95,7 @@ for (const wait of [true, false]) {
 }
 
 test("prelinked user cancellation preserves the draft and delivers it once", async () => {
-  const r = runtime(fixture(), target)
+  const r = await runtime(fixture(), target)
   const a = owner(r, "a")
   const completion = r.startQuestion(a.pi, a.ctx, request(false), undefined, {}, "codex")
   a.ui[0].options.onProgress({ answers: answer.answers })
@@ -122,7 +108,7 @@ test("prelinked user cancellation preserves the draft and delivers it once", asy
 })
 
 test("prelinked detached timeout delivers once through the rebound owner", async () => {
-  const r = runtime(fixture(), target)
+  const r = await runtime(fixture(), target)
   const a = owner(r, "a")
   const completion = r.startQuestion(a.pi, a.ctx, request(false), undefined, {}, "codex")
   const entry = r.getPendingQuestions("a")[0]

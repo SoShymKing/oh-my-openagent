@@ -312,7 +312,7 @@ export async function executeSyncContinuation(
 
 ---
 
-${recoveredResult.textContent || "(No text output)"}
+${recoveredResult.textContent}
 
 ${buildTaskMetadataBlock({
         sessionId: continuationID,
@@ -340,7 +340,7 @@ ${buildTaskMetadataBlock({
 
 ---
 
-${result.textContent || "(No text output)"}
+${result.textContent}
 
 ${buildTaskMetadataBlock({
   sessionId: continuationID,

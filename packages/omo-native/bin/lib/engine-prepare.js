@@ -2,7 +2,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { prepareCompileSafeEngine } from "./compile-safe-engine.js"
 import { LAUNCH_SPEC_FILENAME, normalizeLaunchSpecMode } from "./launch-spec-mode.js"
-import { prepareRpcStreamErrors } from "./rpc-stream-errors.js"
 import { planQuestionControl, prepareQuestionControl } from "./question-control.js"
 
 // Written inside the engine tree, so reinstalling or upgrading the engine drops it with the tree.
@@ -12,7 +11,6 @@ export function prepareInstalledEngine(senpiRoot) {
   // An incompatible question owner must fail before any of the shared preparations write.
   planQuestionControl(senpiRoot)
   prepareCompileSafeEngine(senpiRoot)
-  prepareRpcStreamErrors(senpiRoot)
   prepareQuestionControl(senpiRoot)
 }
 
