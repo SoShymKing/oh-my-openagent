@@ -4,19 +4,19 @@ import { join } from "node:path"
 
 const base = "dist/core/extensions/"
 const marker = "// omo question control"
-// Exact Senpi 2026.12.11 npm owners. Each prelinked graph owns its own registry.
+// Exact Senpi 2026.12.14-2 npm owners. Each prelinked graph owns its own registry.
 const declarationsByPath = {
   [`${base}builtin/ask-user/registry.d.ts`]: "55971c3e6d4ef2ca65bb3d9ae405a2c2f83d04961d1ac9279b6c2693876db200",
-  [`${base}types.d.ts`]: "23b8642a6b22f3752765544d6a4a1830562cc4ab98e0175a9492fc5cb21b15a2",
+  [`${base}types.d.ts`]: "d72232095dc0d7da380e5e85655d85ff3d4ebfc24dcaa69f762ba316e6c95ded",
 }
 const bundles = {
-  "dist/bundle/chunks/chunk-OHI4BNSU.js": {
-    digest: "72a2020513f05fb21b95ce4fd9779808ec24590a5afdb8c5e6886fd706caaeab",
+  "dist/bundle/chunks/chunk-2YRGWRSW.js": {
+    digest: "c84a079ab69418d8bf8bc43e95fc76d7afabb55b96b67467ae28bb86f540da2e",
     request: "request2", pi: "pi", cancel: "cancel2", abort: "abort", attach: "attach3",
     opts: "opts", signal: "signal", settled: "settled",
   },
   "dist/bundle/chunks/session-worker.js": {
-    digest: "f333a5484f2afbca822ac8c8458231f494c6dd4655d3fc1e9c2c2ea7bcb5dea4",
+    digest: "bae3fdd7824694132e200111bb3fd8acd092d011a2a4ee9190cf0e8cef9bd9eb",
     request: "request3", pi: "pi2", cancel: "cancel4", abort: "abort3", attach: "attach5", opts: "opts2",
     signal: "signal2", settled: "settled2",
   },
