@@ -22,6 +22,8 @@ export type PluginConfigValidation = {
   readonly warnings: readonly string[]
   readonly path: string | null
   readonly config: OhMyOpenCodeConfig
+  /** A config file that exists could not be read or parsed, so its settings are missing from `config`. */
+  readonly unreadable: boolean
 }
 
 type LoadedConfigView = {
@@ -286,5 +288,6 @@ export function validatePluginConfig(
     warnings,
     path: failing[0]?.path ?? firstFailingView?.path ?? firstView?.path ?? null,
     config: migrateRalphLoopConfig(migrateLegacyUlwExecuteKey(config)),
+    unreadable: chain.diagnostics.some((diagnostic) => diagnostic.kind === "read" || diagnostic.kind === "parse"),
   }
 }
