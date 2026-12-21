@@ -334,6 +334,37 @@ describe("createChatParamsHandler", () => {
     expect(output.options).toEqual({ reasoningEffort: "high", qaPreset: true })
   })
 
+  test.each([
+    // case, model, live preset, expanded effort, stored override, expected effort
+    ["keeps a matching expansion without an effort ladder", "gpt-fake", { reasoningEffort: "low" }, "low", undefined, "low"],
+    ["uses the preset value, not its name", "gpt-fake", { reasoningEffort: "medium" }, "medium", undefined, "medium"],
+    ["rejects a mismatched expansion", "gpt-fake", { reasoningEffort: "high" }, "low", undefined, undefined],
+    ["does not infer effort from the variant", "gpt-fake", {}, "low", undefined, undefined],
+    ["does not expand an absent option", "gpt-fake", { reasoningEffort: "low" }, undefined, undefined, undefined],
+    ["keeps compatibility clamping", "gpt-6-astra", { reasoningEffort: "none" }, "none", undefined, "low"],
+    ["respects a known effort ladder", "gpt-5.4", { reasoningEffort: "custom" }, "custom", undefined, undefined],
+    ["keeps the stored override", "gpt-5.4", { reasoningEffort: "low" }, "low", "high", "high"],
+    ["does not restore a superseded preset", "gpt-fake", { reasoningEffort: "low" }, "low", "high", undefined],
+  ] as const)("explicit live variant: %s", async (_name, modelID, preset, expanded, stored, expected) => {
+    //#given
+    const sessionID = "ses_chat_params"
+    if (stored !== undefined) setSessionPromptParams(sessionID, { options: { reasoningEffort: stored } })
+    const input = {
+      sessionID,
+      agent: "build",
+      model: { providerID: "openai", id: modelID, capabilities: { reasoning: true }, variants: { low: preset } },
+      provider: { info: { id: "openai" } },
+      message: Object.freeze({ model: Object.freeze({ variant: "low" }) }),
+    }
+    const output: ChatParamsOutput = { options: expanded === undefined ? {} : { reasoningEffort: expanded } }
+
+    //#when
+    await createChatParamsHandler()(input, output)
+
+    //#then
+    expect(output.options).toEqual(expected === undefined ? {} : { reasoningEffort: expected })
+  })
+
   test("applies stored params and live limits for the SDK provider context", async () => {
     //#given
     setSessionPromptParams("ses_chat_params", {

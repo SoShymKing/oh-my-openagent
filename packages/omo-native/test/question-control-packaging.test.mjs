@@ -118,7 +118,7 @@ describe("shared question preparation", () => {
     const root = fixture()
     prepareInstalledEngine(root)
     const owner = readFileSync(join(root, questionControlBundleTargets[0]), "utf8")
-    const start = owner.indexOf("var sessions=new Map,outcomes=new Map;function queueQuestionOutcome(")
+    const start = owner.indexOf("var sessions2=new Map,outcomes=new Map;function queueQuestionOutcome(")
     const end = owner.indexOf("import{", start)
     expect(start).toBeGreaterThan(0)
     expect(end).toBeGreaterThan(start)

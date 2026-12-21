@@ -51,6 +51,7 @@ pub struct FakeScenario {
     /// last one after that.
     pub ax_versions: BTreeMap<String, Vec<FakeAxNode>>,
     pub cursor: Option<Point>,
+    pub reduced_motion: bool,
     /// Fake-clock milliseconds a call costs before it runs.
     pub delay_ms: DelayMs,
     pub displays_change: Option<DisplaysChange>,
@@ -85,12 +86,15 @@ pub struct FakeScenario {
     /// `false` scripts a host without a presence surface; absent has one.
     pub presence_surface: Option<bool>,
     pub preview_subscribed: bool,
-    /// Pids of the engine's own chain (terminal, host, engine).
+    /// Pids of the engine's own chain in the fake's world, in order (terminal, host, engine):
+    /// the guard's self set over the fake. Empty: no scripted window is the engine's own.
     pub self_set: Vec<u32>,
     /// Frame-verb results per window: kept axes and immovable windows.
     pub window_frame_policy: BTreeMap<String, FramePolicy>,
     /// Keys the user holds physically at start.
     pub held_keys: Vec<String>,
+    /// Window ids with a childless viewport and no ambient or input-driven redraw.
+    pub quiet_suspect_windows: Vec<String>,
     pub full_access_preset: bool,
     pub target_exit: Vec<TargetExit>,
     /// Window id -> the session or hand that holds its reservation.

@@ -1,8 +1,8 @@
 import { deepMerge, isRecord } from "@oh-my-opencode/utils"
 import type { OhMyOpenCodeConfig } from "../config"
-import { lowerReasoningForModel, resolveAgentVariant } from "../shared/agent-variant"
+import { applyAgentVariant, type LoweredReasoning } from "../shared/agent-variant"
 import { getSessionPromptParams } from "../shared/session-prompt-params-state"
-import { getModelCapabilities, log, resolveCompatibleModelSettings } from "../shared"
+import { findProviderModelMetadata, getModelCapabilities, log, resolveCompatibleModelSettings } from "../shared"
 
 const SAFE_MAX_OUTPUT_TOKENS_FALLBACK = 4096
 
@@ -15,6 +15,8 @@ export type ChatParamsInput = {
 }
 
 type ChatParamsHookInput = ChatParamsInput & {
+  message: LoweredReasoning
+  legacyMessage?: Record<string, unknown>
   runtimeModel: Record<string, unknown>
 }
 
@@ -69,6 +71,9 @@ function buildChatParamsInput(raw: unknown): ChatParamsHookInput | null {
     model: { providerID, modelID },
     provider: { id: providerId },
     message: { variant },
+    legacyMessage: variant === undefined && message.model === undefined && Object.isExtensible(message)
+      ? message
+      : undefined,
     runtimeModel: model,
   }
 }
@@ -92,26 +97,44 @@ export function createChatParamsHandler(
     if (!normalizedInput) return
     if (!isChatParamsOutput(output)) return
 
-    let configuredReasoningEffort: string | undefined
-    if (args.pluginConfig && typeof normalizedInput.message.variant !== "string") {
-      const reasoning = resolveAgentVariant(args.pluginConfig, normalizedInput.agent.name)
-      const lowered = lowerReasoningForModel(reasoning, {
-        providerID: normalizedInput.model.providerID,
-        modelID: normalizedInput.model.modelID,
-        runtimeModel: normalizedInput.runtimeModel,
-      })
-      const variants = normalizedInput.runtimeModel.variants
+    const { model, runtimeModel, message: lowered, legacyMessage } = normalizedInput
+    const metadata = isRecord(runtimeModel.capabilities)
+      ? runtimeModel
+      : findProviderModelMetadata(model.providerID, model.modelID)
+    const selectedModel = {
+      ...model,
+      runtimeModel: runtimeModel.variants !== undefined && metadata !== runtimeModel
+        ? { ...metadata, variants: runtimeModel.variants }
+        : metadata,
+    }
+
+    const capabilities = getModelCapabilities(selectedModel)
+    let fallbackReasoningEffort: string | undefined
+    if (lowered.variant !== undefined) {
+      // OpenCode already expanded the selection. Without an effort ladder, trust only an exact live preset match.
+      const preset = isRecord(runtimeModel.variants) ? runtimeModel.variants[lowered.variant] : undefined
+      if (
+        !capabilities.reasoningEfforts?.length &&
+        isRecord(preset) &&
+        typeof preset.reasoningEffort === "string" &&
+        preset.reasoningEffort === output.options.reasoningEffort
+      ) {
+        fallbackReasoningEffort = preset.reasoningEffort
+      }
+    } else if (args.pluginConfig) {
+      applyAgentVariant(args.pluginConfig, normalizedInput.agent.name, lowered, selectedModel)
+      const variants = selectedModel.runtimeModel?.variants
       const preset = lowered.variant !== undefined && isRecord(variants)
         ? variants[lowered.variant]
         : undefined
       if (isRecord(preset)) {
         output.options = deepMerge(output.options, preset)
         if (typeof preset.reasoningEffort === "string") {
-          configuredReasoningEffort = preset.reasoningEffort
+          fallbackReasoningEffort = preset.reasoningEffort
         }
       } else if (lowered.reasoningEffort !== undefined) {
         output.options.reasoningEffort = lowered.reasoningEffort
-        configuredReasoningEffort = lowered.reasoningEffort
+        fallbackReasoningEffort = lowered.reasoningEffort
       }
     }
 
@@ -136,19 +159,10 @@ export function createChatParamsHandler(
       }
     }
 
-    const capabilities = getModelCapabilities({
-      providerID: normalizedInput.model.providerID,
-      modelID: normalizedInput.model.modelID,
-      runtimeModel: isRecord(normalizedInput.runtimeModel.capabilities)
-        ? normalizedInput.runtimeModel
-        : undefined,
-    })
-
     const compatibility = resolveCompatibleModelSettings({
-      providerID: normalizedInput.model.providerID,
-      modelID: normalizedInput.model.modelID,
+      ...model,
       desired: {
-        variant: typeof normalizedInput.message.variant === "string" ? normalizedInput.message.variant : undefined,
+        variant: lowered.variant,
         reasoningEffort:
           typeof output.options.reasoningEffort === "string" ? output.options.reasoningEffort : undefined,
         temperature: typeof output.temperature === "number" ? output.temperature : undefined,
@@ -159,10 +173,19 @@ export function createChatParamsHandler(
       capabilities,
     })
 
+    // Legacy callers read the selected preset back. SDK messages stay immutable; options carry the actual request.
+    if (legacyMessage && !hasStoredReasoningEffortOverride) {
+      if (compatibility.variant !== undefined) {
+        Reflect.set(legacyMessage, "variant", compatibility.variant)
+      } else if (lowered.reasoningEffort !== undefined && legacyMessage.reasoningEffort === undefined) {
+        Reflect.set(legacyMessage, "reasoningEffort", compatibility.reasoningEffort ?? lowered.reasoningEffort)
+      }
+    }
+
     if (compatibility.reasoningEffort !== undefined) {
       output.options.reasoningEffort = compatibility.reasoningEffort
-    } else if (configuredReasoningEffort !== undefined && !hasStoredReasoningEffortOverride) {
-      output.options.reasoningEffort = configuredReasoningEffort
+    } else if (fallbackReasoningEffort !== undefined && !hasStoredReasoningEffortOverride) {
+      output.options.reasoningEffort = fallbackReasoningEffort
     } else if ("reasoningEffort" in output.options) {
       delete output.options.reasoningEffort
     }

@@ -5,6 +5,8 @@ import { getAgentConfigKey, stripInvisibleAgentCharacters } from "./agent-displa
 import { getModelCapabilities } from "./model-capabilities"
 import { AGENT_MODEL_REQUIREMENTS, CATEGORY_MODEL_REQUIREMENTS } from "./model-requirements"
 
+type ReasoningConfigView = Pick<OhMyOpenCodeConfig, "agents" | "categories">
+
 type ReasoningConfig = {
   reasoning?: string
   variant?: string
@@ -41,7 +43,7 @@ export function lowerReasoningForModel(
   }
 }
 
-function findAgentOverride(config: OhMyOpenCodeConfig, agentName: string): ReasoningConfig | undefined {
+function findAgentOverride(config: ReasoningConfigView, agentName: string): ReasoningConfig | undefined {
   const lookupKey = getAgentConfigKey(agentName)
   const agentOverrides = config.agents
   return agentOverrides
@@ -50,11 +52,11 @@ function findAgentOverride(config: OhMyOpenCodeConfig, agentName: string): Reaso
     : undefined
 }
 
-function getCategoryConfig(config: OhMyOpenCodeConfig, categoryName: string | undefined): ReasoningConfig | undefined {
+function getCategoryConfig(config: ReasoningConfigView, categoryName: string | undefined): ReasoningConfig | undefined {
   return categoryName ? config.categories?.[categoryName] : undefined
 }
 
-export function resolveAgentVariant(config: OhMyOpenCodeConfig, agentName?: string): string | undefined {
+export function resolveAgentVariant(config: ReasoningConfigView, agentName?: string): string | undefined {
   if (!agentName) return undefined
 
   const agentOverride = findAgentOverride(config, agentName)
@@ -104,4 +106,16 @@ function findEntryInChain(
   // Some providers expose identical model IDs (e.g. OpenAI models via different providers).
   // If we didn't find an exact provider+model match, fall back to model-only matching.
   return fallbackChain.find((entry) => entry.model === currentModel.modelID)
+}
+
+export function applyAgentVariant(
+  config: ReasoningConfigView,
+  agentName: string | undefined,
+  message: { variant?: string },
+  currentModel: GetModelCapabilitiesInput,
+): void {
+  const variant = resolveAgentVariant(config, agentName)
+  if (variant === undefined || message.variant !== undefined || !Object.isExtensible(message)) return
+
+  Object.assign(message, lowerReasoningForModel(variant, currentModel))
 }

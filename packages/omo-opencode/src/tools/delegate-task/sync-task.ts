@@ -256,6 +256,7 @@ export async function executeSyncTask(
         })
       }
     }
+    spawnReservation?.release()
     if (concurrencyAcquired && typeof manager?.releaseSyncSubagentConcurrency === "function") {
       manager.releaseSyncSubagentConcurrency(concurrencyModel)
     }

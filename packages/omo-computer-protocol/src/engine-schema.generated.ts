@@ -2,7 +2,7 @@
 // Do not edit by hand; run `bun run --cwd packages/omo-computer-protocol generate`.
 
 /** sha256 of the schema file this module was generated from; the schema-drift test compares it. */
-export const SCHEMA_SHA256 = "faf0562409ee599fe649375fadc2b04b32551f16befecf9b95787580e818c25f" as const
+export const SCHEMA_SHA256 = "164ab3afedcfab0c5a74b63e49a13a90a5bc4bcfe3cb90df234fb01a47397d49" as const
 
 /** The wire protocol version `engine.hello` reports. */
 export const PROTOCOL_VERSION = "1" as const
@@ -391,6 +391,7 @@ export type ActionReport = {
 	delivered?: Delivered | null
 	effect: Effect
 	route: Route
+	escalation?: Escalation | null
 	hit?: Hit | null
 	focusRestoration?: FocusRestoration | null
 	openedSurfaces?: Surface[]
@@ -843,6 +844,11 @@ export type EpochChanged = {
 	reason: string
 }
 
+export type Escalation = {
+	from: Route
+	reason: string
+}
+
 export type EventKind = "focus" | "structure" | "property" | "window_opened" | "window_closed"
 
 export type EventPredicate = {
@@ -1125,6 +1131,7 @@ export type MoveParams = {
 	x: number
 	y: number
 	frameId?: string | null
+	delivery?: Delivery | null
 	callId?: string | null
 	runGeneration?: number | null
 	observeAfter?: ObserveOptions | null
@@ -1252,6 +1259,8 @@ export type PermissionReport = {
 }
 
 export type PermissionState = "Granted" | "Denied" | "Unknown"
+
+export type Placement = "current" | "other" | "unknown"
 
 export type Point = {
 	x: number
@@ -1664,6 +1673,8 @@ export type WindowInfo = {
 	focused: boolean
 	isOnScreen: boolean
 	space?: string | null
+	placement: Placement
+	inUse: boolean
 	minimized: boolean
 	elevated: boolean
 	z: number

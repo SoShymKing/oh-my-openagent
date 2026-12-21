@@ -4,21 +4,21 @@ import { join } from "node:path"
 
 const base = "dist/core/extensions/"
 const marker = "// omo question control"
-// Exact Senpi 2026.12.14-2 npm owners. Each prelinked graph owns its own registry.
+// Exact Senpi 2026.12.20-15 npm owners. Each prelinked graph owns its own registry.
 const declarationsByPath = {
   [`${base}builtin/ask-user/registry.d.ts`]: "55971c3e6d4ef2ca65bb3d9ae405a2c2f83d04961d1ac9279b6c2693876db200",
-  [`${base}types.d.ts`]: "d72232095dc0d7da380e5e85655d85ff3d4ebfc24dcaa69f762ba316e6c95ded",
+  [`${base}types.d.ts`]: "5a482c67c983e101e0914218f33f88609854f042e03170d273fc0c8e50d3664b",
 }
 const bundles = {
-  "dist/bundle/chunks/chunk-2YRGWRSW.js": {
-    digest: "c84a079ab69418d8bf8bc43e95fc76d7afabb55b96b67467ae28bb86f540da2e",
-    request: "request2", pi: "pi", cancel: "cancel2", abort: "abort", attach: "attach3",
-    opts: "opts", signal: "signal", settled: "settled",
+  "dist/bundle/chunks/chunk-SUGNOSM7.js": {
+    digest: "759046e95a651b7e7b785750fcd79802b4cc62ffc6aa576b3ee703b421e8aeb5",
+    request: "request", variant: "variant", pi: "pi", cancel: "cancel2", abort: "abort",
+    attach: "attach3", opts: "opts", signal: "signal", settled: "settled",
   },
   "dist/bundle/chunks/session-worker.js": {
-    digest: "bae3fdd7824694132e200111bb3fd8acd092d011a2a4ee9190cf0e8cef9bd9eb",
-    request: "request3", pi: "pi2", cancel: "cancel4", abort: "abort3", attach: "attach5", opts: "opts2",
-    signal: "signal2", settled: "settled2",
+    digest: "9b25b50c0e7ef78414835f4859dd8f5c0193edd1db21209cad945168d46a751e",
+    request: "request2", variant: "variant2", pi: "pi2", cancel: "cancel4", abort: "abort3",
+    attach: "attach5", opts: "opts2", signal: "signal2", settled: "settled2",
   },
 }
 export const questionControlBundleTargets = Object.keys(bundles)
@@ -70,9 +70,10 @@ return createQuestionControl(sessionId);\n}\n`
   ]) {
     source = replace(source, undo ? after : before, undo ? before : after)
   }
-  const block = source.match(new RegExp(`unregister=registerPendingQuestion\\(sessionId,\\{request:${request},[\\s\\S]*?${signal}\\?\\.addEventListener\\("abort",${abort},\\{once:!0\\}\\);`))?.[0]
+  const field = (name) => owner[name] === name ? name : `${name}:${owner[name]}`
+  const block = source.match(new RegExp(`unregister=registerPendingQuestion\\(sessionId,\\{${field("request")},[\\s\\S]*?${signal}\\?\\.addEventListener\\("abort",${abort},\\{once:!0\\}\\);`))?.[0]
   if (!block) throw incompatible("bundled registration/arrival")
-  const arrival = `${pi}.events.emit(ASK_USER_ASKED_EVENT,{ctx,request:${request},variant})`
+  const arrival = `${pi}.events.emit(ASK_USER_ASKED_EVENT,{ctx,${field("request")},${field("variant")}})`
   const blocked = `emitQuestionBlocked(${pi},${request})`
   const beforeListener = `${blocked},${signal}?.addEventListener`
   const tail = `return ${signal}?.aborted?${abort}():${attach}(),completion.promise}`
