@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { ENGINE_PREPARED_STAMP, ensureEnginePrepared } from "../bin/lib/engine-prepare.js"
+import { writeQuestionFixture } from "./question-control.fixture.mjs"
 
 // css-tree's runtime patch-data loader: the step engine preparation inlines (compile-safe-engine.js).
 const DATA_PATCH = "node_modules/css-tree/lib/data-patch.js"
@@ -16,6 +17,7 @@ const roots: string[] = []
 function createEngine(): string {
   const root = mkdtempSync(join(tmpdir(), "omo-engine-prepare-"))
   roots.push(root)
+  writeQuestionFixture(root)
   writeFileSync(
     join(root, "package.json"),
     JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.9.23", type: "module" }),
@@ -56,7 +58,7 @@ describe("launcher engine preparation (#8713)", () => {
   })
 
   describe("#given an engine already stamped for this omo-ai version", () => {
-    test("#then the launch runs no preparation step again", () => {
+    test("#then the launch does not repeat css-tree preparation", () => {
       const root = createEngine()
       prepareOnce(root)
       writeFileSync(join(root, DATA_PATCH), UNPREPARED_DATA_PATCH)

@@ -19,6 +19,15 @@ import {
 import { dispatchInput, expectPointerInjections, registerSkillPointers } from "./test-support"
 
 describe("omo-senpi skill-pointers component", () => {
+  it("#given chained or inline loaded skills #when input arrives #then their pointers are deduplicated", async () => {
+    for (const text of ["/skill:browser /skill:ulw-loop ulw loop", "do $skill:ulw-loop with ulw loop"]) {
+      const pi = new FakeExtensionAPI()
+      await registerSkillPointers(pi)
+      await dispatchInput(pi, text)
+      expect(pi.messages).toHaveLength(0)
+    }
+  })
+
   it("keeps pointer bytes stable across install roots and selects the bundled file on shadowing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "pointer-roots-"))
     const previous = process.env.OMO_BUNDLED_SKILLS_DIR

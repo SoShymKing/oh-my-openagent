@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { prepareCompileSafeEngine } from "../bin/lib/compile-safe-engine.js"
+import { writeQuestionFixture } from "./question-control.fixture.mjs"
 
 const PACKAGE_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)))
 const PATCH_SCRIPT = join(PACKAGE_ROOT, "bin", "senpi-patch.mjs")
@@ -146,6 +147,7 @@ describe("compile-safe engine preparation", () => {
     describe("#when the installed engine still resolves css-tree data dynamically", () => {
       test("#then the script prepares css-tree", () => {
         const root = createEngine()
+        writeQuestionFixture(root)
         const result = spawnSync("node", [PATCH_SCRIPT], {
           encoding: "utf8",
           env: { ...process.env, OMO_SENPI_PATCH_ROOT: root },

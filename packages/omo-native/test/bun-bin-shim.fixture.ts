@@ -14,6 +14,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { stockLinkTarget } from "./bun-bin-shim.test-support"
+import { writeQuestionFixture } from "./question-control.fixture.mjs"
 
 export const SOURCE_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)))
 const roots: string[] = []
@@ -161,12 +162,14 @@ export function launchEntry(fixture: Fixture, args: string[], env: Record<string
   })
 }
 
-/** Turns the fixture into what `bun add -g` leaves behind before it runs the package's own scripts: the real postinstall line. */
+/** Installs the real postinstall line and pinned preparation targets without replacing the fake CLI. */
 export function stageInstalledPackage(fixture: Fixture): void {
   const manifestPath = join(fixture.packageRoot, "package.json")
   const shipped = JSON.parse(readFileSync(join(SOURCE_ROOT, "package.json"), "utf8"))
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   writeFileSync(manifestPath, JSON.stringify({ ...manifest, scripts: { postinstall: shipped.scripts.postinstall } }))
+  const senpiRoot = join(fixture.packageRoot, "node_modules", "@code-yeongyu", "senpi")
+  writeQuestionFixture(senpiRoot)
 }
 
 /** A PATH that reaches bun and the system shell but no node, like a launchd job or a bun-only box. */

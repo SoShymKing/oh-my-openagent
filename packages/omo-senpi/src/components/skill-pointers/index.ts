@@ -1,6 +1,7 @@
 import { readSessionRole } from "@oh-my-opencode/senpi-task"
 
 import type { ComponentContext, OmoSenpiComponent, SenpiExtensionAPI } from "../../extension/types"
+import { explicitSkillInvocations } from "../../extension/skill-invocations"
 import { bundledSkillReference } from "../bundled-skills/skill-reference"
 import { resolveUlwLoopSessionScope } from "../ulw-loop/session-scope"
 import { BUNSHIN_TS_IMPORT_SAFETY } from "../../extension/sdk-root-provisioning"
@@ -15,8 +16,6 @@ export const BROWSER_CUSTOM_TYPE = "omo-browser:skill-pointer"
 export const ULTIMATE_BROWSING_CUSTOM_TYPE = "omo-ultimate-browsing:skill-pointer"
 export const OMO_RELAY_CUSTOM_TYPE = "omo-omo-relay:skill-pointer"
 export const SKILL_POINTERS_DISABLED_FLAG = "omo-senpi-skill-pointers-disabled"
-
-const SKILL_COMMAND_PREFIX = "/skill:"
 
 interface SkillPointerMessage {
   readonly customType: string
@@ -203,10 +202,10 @@ function handleInput(
 
   // Structural dedup keys on the injected markup itself, so it reads the RAW text; only the keyword
   // test runs against the text with quoted and relayed regions removed.
-  const commandSkillName = skillCommandName(payload.text)
+  const commandSkills = new Set(explicitSkillInvocations(payload.text).map((skill) => skill.name))
   const visible = stripQuotedRegions(payload.text)
   const alreadyLoaded = (skillName: string, expandedBlockPattern: RegExp): boolean =>
-    skillName === commandSkillName || expandedBlockPattern.test(payload.text)
+    commandSkills.has(skillName) || expandedBlockPattern.test(payload.text)
   // A binding target its own slash command loaded is bound too (form (a) matches the rewritten /skill: text). The
   // command loads the skill body, but the mode block
   // (first reads, workflow-only dispatch) is not in it, so a bound target is never deduped; nor do its companions or
@@ -286,17 +285,6 @@ function skillMode(
         ? " mass-ulw mode is active in the same message, so run the research waves as its workflow runs."
         : ""
   return `<${tag}>The user of this session invoked ${target.skillName} in their own words, so this turn runs in ${target.skillName} mode. This is binding: the block is produced only for the skill's slash command or a prompt that opens with a request to run it. Before any other tool call this turn, read ${reads} in full with the read tool, then follow the skill: ${target.instruction}.${dispatch}${extra}</${tag}>`
-}
-
-function skillCommandName(text: string): string | undefined {
-  if (!text.startsWith(SKILL_COMMAND_PREFIX)) {
-    return undefined
-  }
-
-  const spaceIndex = text.indexOf(" ")
-  return spaceIndex === -1
-    ? text.slice(SKILL_COMMAND_PREFIX.length)
-    : text.slice(SKILL_COMMAND_PREFIX.length, spaceIndex)
 }
 
 function isSenpiInputEvent(value: unknown): value is SenpiInputEvent {
