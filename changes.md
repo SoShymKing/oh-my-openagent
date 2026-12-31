@@ -1,3 +1,23 @@
+## 2026-12-30 - Shorten the page text guidance (#18231)
+
+The shared skill's final section now covers only instructions embedded in pages.
+
+## 2026-12-30 - Shorten the shared browsing skill
+
+The shared skill now directs agents to upstream readers and the browser skill. Both research guides carry the archive date with each claim.
+
+## 2026-12-25 - The computer-use engine follows the user's telemetry setting (#17905)
+
+`session.open` takes an optional `telemetry` boolean. `true` appends to `telemetry.jsonl` in the state directory as before. `false` writes nothing there and removes the file and its rotation; a file that cannot be removed is reported as a warning on the engine's stderr. Without the member the engine writes no file and removes none.
+
+## 2026-12-22 - Content-free computer-use telemetry for routes, escalations and lease ends (#17687)
+
+The computer-use engine records one closed-vocabulary telemetry observation per routed input and one per ended foreground lease. Root-backed sessions append the observations to `telemetry.jsonl` under the state root, and the generated schema rejects free-form strings and unknown members. The computer-engine workflow runs a real-engine QA driver against the schema.
+
+## 2026-12-20 - Verify capture exclusions and pointer policy (#17357)
+
+The macOS capture adapter refreshes helper ownership for each still and rejects display pixels when a helper changes during capture or an exclusion goes unacknowledged.
+
 ## 2026-12-19 - Rebase fragment links during release assembly (#17290)
 
 Release assembly translates local Markdown destinations from changes/unreleased/ into the output file directory and rejects repository-escaping targets. The PR package-log gate calls the same renderer so unsupported destinations cannot reach a future release.

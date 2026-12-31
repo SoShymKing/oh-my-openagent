@@ -15,7 +15,7 @@ use crate::session_state::SessionState;
 use crate::untrusted::UntrustedText;
 
 use super::disposition::Disposition;
-use super::effect::{Delivered, Effect, FocusRestoration, Hit, Route, Timings};
+use super::effect::{CellStop, Delivered, Effect, FocusRestoration, Hit, Route, Timings};
 use super::evidence::Evidence;
 use super::rejection::ReportRejection;
 use super::shape::{check, Shape};
@@ -45,6 +45,8 @@ pub struct ReportParts {
     #[serde(default)]
     pub focus_restoration: Option<FocusRestoration>,
     #[serde(default)]
+    pub space_restoration: Option<FocusRestoration>,
+    #[serde(default)]
     pub opened_surfaces: Vec<Surface>,
     #[serde(default)]
     pub next_call: Option<String>,
@@ -71,6 +73,9 @@ pub struct ReportParts {
     /// Present only when the target exited or stopped answering during the call.
     #[serde(default)]
     pub target: Option<TargetLiveness>,
+    /// Present only when this action stopped its cell.
+    #[serde(default)]
+    pub cell_stop: Option<CellStop>,
 }
 
 impl ReportParts {
@@ -107,6 +112,8 @@ pub struct ActionReport {
     hit: Option<Hit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     focus_restoration: Option<FocusRestoration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    space_restoration: Option<FocusRestoration>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     opened_surfaces: Vec<Surface>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -128,6 +135,8 @@ pub struct ActionReport {
     session: Option<SessionState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<TargetLiveness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cell_stop: Option<CellStop>,
 }
 
 impl ActionReport {
@@ -157,6 +166,20 @@ impl ActionReport {
         )
     }
 
+    /// This report as the one that stopped its cell.
+    #[must_use]
+    pub fn stopping(self, stop: CellStop) -> Self {
+        Self {
+            cell_stop: Some(stop),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub const fn cell_stop(&self) -> Option<CellStop> {
+        self.cell_stop
+    }
+
     #[must_use]
     pub const fn disposition(&self) -> Disposition {
         self.disposition
@@ -180,6 +203,11 @@ impl ActionReport {
     #[must_use]
     pub const fn focus_restoration(&self) -> Option<FocusRestoration> {
         self.focus_restoration
+    }
+
+    #[must_use]
+    pub const fn space_restoration(&self) -> Option<FocusRestoration> {
+        self.space_restoration
     }
 
     #[must_use]
@@ -221,6 +249,7 @@ impl ActionReport {
             escalation: parts.escalation,
             hit: parts.hit,
             focus_restoration: parts.focus_restoration,
+            space_restoration: parts.space_restoration,
             opened_surfaces: parts.opened_surfaces,
             next_call: parts.next_call,
             note: parts.note,
@@ -233,6 +262,7 @@ impl ActionReport {
             paused: parts.paused,
             session: parts.session,
             target: parts.target,
+            cell_stop: parts.cell_stop,
         }
     }
 }

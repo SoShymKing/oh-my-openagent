@@ -2,6 +2,7 @@
 //! depth is a typed [`ScenarioInvalid`] naming its JSON pointer, and no backend is built.
 
 mod additions;
+mod apps;
 mod closed;
 mod events;
 mod invalid;
@@ -19,19 +20,58 @@ use serde_json::Value;
 
 pub use additions::{
     AxNotification, BusyMark, ClipboardScript, FrameAxis, FramePolicy, HandIdentity,
-    NotificationPost, SecureFocus, StopPress, TargetExit,
+    NotificationPost, SecureFocus, StopPress, TapInput, TapKind, TargetExit,
 };
+pub use apps::FakeApp;
 pub use events::{DisplaysChange, EpochEvent, EpochReason, IdentityChange};
 pub use invalid::{field_names, InvalidKind, ScenarioInvalid};
 pub use records::{
     DelayMs, FakeAxNode, FakeDisplay, FakeMenuNode, FakeWindow, FocusRead, FocusRecordKind,
-    FocusRecordOutcome, RemoteForwarding, ScriptedFailure, ScriptedHit, TimedUserInput,
-    UserInputKind, UserPress, WindowIdentityScript,
+    FocusRecordOutcome, OnSet, PageLoad, RemoteForwarding, ScriptedFailure, ScriptedHit,
+    TimedUserInput, UserInputKind, UserPress, WindowIdentityScript,
 };
 pub use session_timeline::{state_at, SessionMark};
 
 use crate::method::FakeMethod;
 use crate::persona::Persona;
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ForegroundScript {
+    pub spaces: BTreeMap<String, String>,
+    pub window_spaces: BTreeMap<String, String>,
+    pub ignore_space_switch: bool,
+    pub user_move: Option<SpaceChange>,
+    /// Fake-clock milliseconds each `enter` costs, in order; missing entries cost 0.
+    pub enter_delay_ms: Vec<u64>,
+    /// `enter` records `enter stalled` and goes on only once the host cancels the call.
+    pub enter_stalls: bool,
+    /// The user clicks this window during `enter`, which ends it.
+    pub user_clicks: Option<String>,
+    /// The desktop does not follow when a lease gives it back.
+    pub restore_fails: bool,
+    /// Fake-clock milliseconds the way back costs.
+    pub restore_delay_ms: u64,
+}
+
+/// After `after` scalars of a text, or after that many other events, the input goes no further and
+/// the sink reads `input stalled`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputStall {
+    pub after: u32,
+    /// The call hangs for good, instead of until the session interrupts or the host cancels it.
+    #[serde(default)]
+    pub hangs: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpaceChange {
+    pub t_ms: u64,
+    pub display: String,
+    pub space: String,
+}
 
 /// One parsed scenario: the imported fields first, then the fields the v3 rows add.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -60,6 +100,7 @@ pub struct FakeScenario {
     pub fail_next: Vec<ScriptedFailure>,
     pub focus_reads: Vec<FocusRead>,
     pub focus_record_effects: BTreeMap<FocusRecordKind, Vec<FocusRecordOutcome>>,
+    pub foreground: ForegroundScript,
     pub frontmost_pid: Option<u32>,
     pub hit_at: Vec<ScriptedHit>,
     pub identity: BTreeMap<String, WindowIdentityScript>,
@@ -78,6 +119,8 @@ pub struct FakeScenario {
     pub busy_timeline: Vec<BusyMark>,
     /// Stop-chord presses by fake-clock time.
     pub stop_timeline: Vec<StopPress>,
+    /// What an input tap sees of the user by fake-clock time (`FakeBackend::input_tap`).
+    pub input_tap_timeline: Vec<TapInput>,
     /// Notifications by fake-clock time; absent scripts a host with no notification surface.
     pub notification_timeline: Option<Vec<NotificationPost>>,
     pub secure_focus: Option<SecureFocus>,
@@ -95,6 +138,8 @@ pub struct FakeScenario {
     pub held_keys: Vec<String>,
     /// Window ids with a childless viewport and no ambient or input-driven redraw.
     pub quiet_suspect_windows: Vec<String>,
+    /// A system whose wheel only the user's own pointer can turn.
+    pub background_wheel_refused: bool,
     pub full_access_preset: bool,
     pub target_exit: Vec<TargetExit>,
     /// Window id -> the session or hand that holds its reservation.
@@ -111,8 +156,12 @@ pub struct FakeScenario {
     pub session_timeline: Vec<SessionMark>,
     /// Fake-clock milliseconds between two typed Unicode scalars of one text.
     pub typing_unit_ms: Option<u64>,
+    /// An app that stops taking input midway.
+    pub input_stall: Option<InputStall>,
     // --- Row 21: the fake host's consent view handed to the engine at `session.open`. ---
     pub consent: Option<serde_json::Value>,
+    /// Installed apps that `launcher()` finds and opens.
+    pub apps: Vec<FakeApp>,
 }
 
 impl FakeScenario {

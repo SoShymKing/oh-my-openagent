@@ -3,7 +3,6 @@
 
 use omo_computer_core::methods::Method;
 use omo_computer_core::params::ReportMode;
-use omo_computer_core::report::Disposition;
 use omo_computer_core::results::ExecReply;
 
 use super::super::record::Record;
@@ -22,19 +21,20 @@ impl Session {
         record.sent(
             sent.count,
             sent.of,
-            Disposition::DELIVERED_UNVERIFIED,
-            if sent.effect == omo_computer_core::report::Effect::SuspectedNoop {
-                "suspected_noop"
-            } else {
-                "unverifiable"
-            },
+            sent.proof.disposition,
+            sent.proof.effect.wire(),
             None,
         );
         let appended = self.funnel.audit().append(record.event.clone());
         if let Err(error) = &appended {
             self.funnel.warn(format!("audit line not written: {error}"));
         }
-        sent.user_moved_on = self.funnel.control.presence.take_ended().is_some();
+        sent.restoration = std::mem::take(&mut self.funnel.control.restoration);
+        if self.funnel.control.presence.take_ended().is_some() {
+            sent.restoration
+                .focus
+                .get_or_insert(omo_computer_core::report::FocusRestoration::UserMovedOn);
+        }
         // A lost audit line outranks the binding note: one warning slot, integrity first.
         sent.warning = appended
             .is_err()
@@ -44,7 +44,9 @@ impl Session {
             });
         sent.audit_id = appended.ok();
         let reply = report::reply(report_mode, method, sent).unwrap_or_else(|rejection| {
-            eprintln!("omo-computer-engine: action report rejected: {rejection:?}");
+            omo_computer_core::log::line(format_args!(
+                "omo-computer-engine: action report rejected: {rejection:?}"
+            ));
             ExecReply(None)
         });
         let receipt = self.funnel.receipt_of(&reply);

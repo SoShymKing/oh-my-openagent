@@ -6,9 +6,10 @@
 // them all. These cases run omo's real composition through that real loader, so the placement filter under test is
 // the host's, not a fake.
 
-import { afterEach, describe, expect, it, spyOn } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import * as childProcess from "node:child_process"
 
+import { testTempCwd } from "../../test-support/temp-dir"
 import { composeOmoSenpiExtension } from "./compose"
 import extension, { omoSenpiComponents } from "./index"
 import type { OmoSenpiComponent } from "./types"
@@ -57,7 +58,7 @@ function loadFor(factory: (pi: unknown) => Promise<void>, placement: ExtensionPl
   )
 }
 
-// One component that defers startup work, so composition builds its first-paint gate and nothing else does.
+// Only composition registers first-request handlers; the probe just queues work.
 const deferringComponent: OmoSenpiComponent = {
   name: "hand-parity-probe",
   register(_pi, ctx) {
@@ -66,6 +67,10 @@ const deferringComponent: OmoSenpiComponent = {
 }
 
 const handExtension = composeOmoSenpiExtension(omoSenpiComponents, { placement: () => "hand" })
+
+function handlerSides(loaded: LoadedExtension, event: "input" | "before_provider_request") {
+  return (loaded.handlers.get(event) ?? []).map((handler) => loaded.handlerSides?.get(handler))
+}
 
 function catalog(loaded: LoadedExtension): {
   tools: Array<{ name: string; parameters: unknown }>
@@ -81,6 +86,10 @@ function catalog(loaded: LoadedExtension): {
   }
 }
 
+beforeEach(() => {
+  testTempCwd("omo-hand-parity-")
+})
+
 describe("omo-senpi composition on the hand side of a split session", () => {
   it("#given the real extension #when the host loads it for the hand #then it registers the same tools, schemas, commands and flags as a fused session", async () => {
     // when
@@ -92,28 +101,24 @@ describe("omo-senpi composition on the hand side of a split session", () => {
     expect(catalog(hand)).toEqual(catalog(fused))
   })
 
-  it("#given composition with deferred startup work #when the host loads it for the hand #then no first-paint edge handler is registered there", async () => {
+  it("#given composition with deferred startup work #when the host loads it for the hand #then it registers the untagged input observer but no first-request handlers", async () => {
     // when
     const hand = await loadFor(composeOmoSenpiExtension([deferringComponent]), "hand")
 
     // then
-    const inputSides = (hand.handlers.get("input") ?? []).map((handler) => hand.handlerSides?.get(handler))
-    expect(inputSides.filter((side) => side !== undefined)).toEqual([])
-    expect(inputSides.filter((side) => side === undefined)).toEqual([undefined])
-    expect(hand.handlers.get("before_agent_start") ?? []).toHaveLength(0)
+    expect(handlerSides(hand, "input")).toStrictEqual([undefined])
+    expect(handlerSides(hand, "before_provider_request")).toStrictEqual([])
   })
 
-  it("#given composition with deferred startup work #when the host loads it fused #then first-paint edges target the brain and the general input observer stays untagged", async () => {
+  it("#given composition with deferred startup work #when the host loads it fused #then first-request edges target the brain and the general input observer stays untagged", async () => {
     // when
     const fused = await loadFor(composeOmoSenpiExtension([deferringComponent]), "fused")
 
     // then
-    const inputSides = (fused.handlers.get("input") ?? []).map((handler) => fused.handlerSides?.get(handler))
-    expect(inputSides.filter((side) => side !== undefined)).toEqual(["brain"])
-    expect(inputSides.filter((side) => side === undefined)).toEqual([undefined])
-    expect(
-      (fused.handlers.get("before_agent_start") ?? []).map((handler) => fused.handlerSides?.get(handler)),
-    ).toEqual(["brain"])
+    const inputSides = handlerSides(fused, "input")
+    expect(inputSides.filter((side) => side !== undefined)).toStrictEqual(["brain"])
+    expect(inputSides.filter((side) => side === undefined)).toStrictEqual([undefined])
+    expect(handlerSides(fused, "before_provider_request")).toStrictEqual(["brain"])
   })
 
   it("#given a hand placement #when composition defers startup work #then the work runs on the next tick with no paint edge", async () => {
@@ -135,17 +140,15 @@ describe("omo-senpi composition on the hand side of a split session", () => {
     expect(ran).toBe(1)
   })
 
-  it("#given composition with deferred startup work #when the host loads it as a hosted hand #then the first-paint edges stay registered there", async () => {
+  it("#given composition with deferred startup work #when the host loads it as a hosted hand #then the first-request edges stay registered there", async () => {
     // when
     const hostedHand = await loadFor(composeOmoSenpiExtension([deferringComponent]), "hosted-hand")
 
     // then
-    const inputSides = (hostedHand.handlers.get("input") ?? []).map((handler) => hostedHand.handlerSides?.get(handler))
-    expect(inputSides.filter((side) => side !== undefined)).toEqual(["brain"])
-    expect(inputSides.filter((side) => side === undefined)).toEqual([undefined])
-    expect(
-      (hostedHand.handlers.get("before_agent_start") ?? []).map((handler) => hostedHand.handlerSides?.get(handler)),
-    ).toEqual(["brain"])
+    const inputSides = handlerSides(hostedHand, "input")
+    expect(inputSides.filter((side) => side !== undefined)).toStrictEqual(["brain"])
+    expect(inputSides.filter((side) => side === undefined)).toStrictEqual([undefined])
+    expect(handlerSides(hostedHand, "before_provider_request")).toStrictEqual(["brain"])
   })
 })
 

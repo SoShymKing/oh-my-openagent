@@ -37,8 +37,13 @@ impl FakeBackend {
                 .map(|d| d.id.clone())
                 .unwrap_or_default(),
             focused: window.focused,
-            is_on_screen: true,
-            space: None,
+            is_on_screen: !window.hidden,
+            space: state
+                .scenario
+                .foreground
+                .window_spaces
+                .get(&window.id)
+                .cloned(),
             placement: window.placement,
             in_use: false,
             minimized: false,

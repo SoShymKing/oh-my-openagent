@@ -23,6 +23,7 @@ fn parts(disposition: Disposition, effect: Effect, evidence: Vec<Evidence>) -> R
         route: Route::BackgroundPid,
         escalation: None,
         hit: None,
+        space_restoration: None,
         focus_restoration: Some(FocusRestoration::Untouched),
         opened_surfaces: Vec::new(),
         next_call: None,
@@ -36,6 +37,7 @@ fn parts(disposition: Disposition, effect: Effect, evidence: Vec<Evidence>) -> R
         paused: Vec::new(),
         session: None,
         target: None,
+        cell_stop: None,
     }
 }
 
